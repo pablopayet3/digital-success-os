@@ -255,11 +255,21 @@ def show_handoff(conversation, tasks: list[dict]) -> None:
                 st.markdown("**Draft reply, ready for the person to check and send:**")
                 with st.container(border=True):
                     st.text(drafts[task["id"]])
-            if task["queue"] == "sales" and st.session_state.get("demo_crm"):
-                show_crm_result(st.session_state.demo_crm)
-            # Same tab, so a sign-in to the console is kept.
-            if st.button("Open this task in the Human console", key=f"open_{task['id']}"):
-                st.session_state.open_task = task["id"]
+            crm = st.session_state.get("demo_crm") if task["queue"] == "sales" else None
+            if crm and crm.get("ok") and crm.get("url"):
+                # The Sales task lives in Salesforce: the button opens it there.
+                st.link_button("Open this task in Salesforce", crm["url"])
+            elif crm and not crm.get("ok"):
+                show_crm_result(crm)
+            # The Customer Success task lives in the console (Gainsight). A Sales task that
+            # the public demo did not send waits in the console's Sales queue instead.
+            elif st.button(
+                "Open this task in the Human console"
+                if task["queue"] != "sales"
+                else "See it in the Human console's Sales queue",
+                key=f"open_{task['id']}",
+            ):
+                st.session_state.open_task = task["id"]  # same tab: a console sign-in is kept
                 st.switch_page("views/console.py")
 
     st.markdown("**Each person receives, with the task:**")
