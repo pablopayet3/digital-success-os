@@ -41,6 +41,7 @@ import json
 import os
 import shutil
 import subprocess
+from datetime import date, timedelta
 from pathlib import Path
 
 from api.exports import crm_export
@@ -133,8 +134,18 @@ def task_fields(task: dict) -> dict:
         "Description": f"{text}\n\n{NOTE}",
         "Priority": PRIORITY.get(task["priority"], "Normal"),
         "Status": "Not Started",
-        "ActivityDate": task["sla_due_on"],
+        "ActivityDate": due_date(task),
     }
+
+
+def due_date(task: dict) -> str:
+    """The due date as the CRM shows it: the team's reply time counted from today.
+
+    The demo's data runs on a simulated calendar, but the CRM marks a task overdue by the
+    real one, so a task sent today would look late. The number of days is kept.
+    """
+    days = (date.fromisoformat(task["sla_due_on"]) - date.fromisoformat(task["created_on"])).days
+    return (date.today() + timedelta(days=days)).isoformat()
 
 
 def dry_run(data_dir: Path = DATA_DIR, folder: Path = EXPORT_DIR) -> dict:
