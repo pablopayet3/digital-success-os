@@ -374,6 +374,11 @@ After the phases (the brief read again line by line; see the last section of
   tells the customer who takes over and by when (`warm_transfer`, `kind: handoff`). Each
   agent handoff carries a `draft_reply`; the console sends it with "Send the reply and
   close" and then shows the customer's path through the play (`app/events.py`).
+- One thread across the tools (ADR 0037): `app/thread.py::account_thread` shows the agent
+  conversation and every reply on each task in the console; a reply is added to the other
+  open CRM tasks (`crm_sync.add_update`); tasks completed in the CRM close in the console
+  (`crm_sync.completed_in_crm`, presenter only). The CRM due date counts from the real
+  today (`crm_sync.due_date`).
 - The next best action (`engine/next_action.py`, ADR 0033), on the Accounts page: one
   recommendation per customer across every play, by precedence (open task, pending
   draft, play under way or holdout, firing signals and the engine's last decision, then a

@@ -410,3 +410,29 @@ def task_link(client, task_id: str | None) -> str | None:
     host = base.split("/services/")[0] if "/services/" in base else base.rstrip("/")
     host = host.replace(".my.salesforce.com", ".lightning.force.com")
     return f"{host}/lightning/r/Task/{task_id}/view" if host else None
+
+
+def add_update(crm_task_id: str, heading: str, text: str, client=None) -> None:
+    """Add what another team did to a CRM task, so the person in the CRM sees the whole
+    thread without opening the CS platform. Adding the same update twice changes nothing."""
+    client = client or connect()
+    found = client.query(f"SELECT Id, Description FROM Task WHERE Id = '{crm_task_id}'")
+    if not found["records"]:
+        return
+    update = f"{heading}\n" + "\n".join(f"• {line}" for line in text.splitlines() if line.strip())
+    description = found["records"][0]["Description"] or ""
+    if update not in description:
+        client.Task.update(crm_task_id, {"Description": f"{description}\n\n{update}"[:32000]})
+
+
+def completed_in_crm(crm_task_ids: list[str], client=None) -> list[str]:
+    """Which of these CRM tasks a person has marked completed in the CRM itself."""
+    if not crm_task_ids:
+        return []
+    client = client or connect()
+    done = []
+    for crm_task_id in crm_task_ids:
+        found = client.query(f"SELECT Id, Status FROM Task WHERE Id = '{crm_task_id}'")
+        if found["records"] and found["records"][0].get("Status") == "Completed":
+            done.append(crm_task_id)
+    return done

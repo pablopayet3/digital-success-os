@@ -416,3 +416,42 @@ def test_the_journey_canvas_draws_every_step_of_every_play_in_plain_words(app_da
         reference, catalog.journeys[reference.journey], catalog.routing["queues"], names, {}, {}
     )
     assert "waits for approval by the Scaled CS team" in dot
+
+
+def test_every_task_of_a_customer_shows_the_same_whole_conversation(ops):
+    """ADR 0037: the agent's conversation, then each reply a person sent, in order."""
+    import json
+
+    from app.thread import REPLY_MARK, account_thread
+
+    task = ops.one("SELECT cta_id, account_id, created_on FROM ctas LIMIT 1")
+    ops.insert(
+        "conversations",
+        {
+            "conversation_id": "CNV-THREAD",
+            "day": task["created_on"],
+            "account_id": task["account_id"],
+            "scenario": "live_demo",
+            "outcome": "escalated",
+            "transcript": json.dumps(
+                [{"role": "customer", "text": "Price?"}, {"role": "agent", "text": "Passed on."}]
+            ),
+        },
+    )
+    before = ops.one(
+        "SELECT status, outcome_notes, resolved_on FROM ctas WHERE cta_id = :id", id=task["cta_id"]
+    )
+    ops.update(
+        "ctas",
+        {"cta_id": task["cta_id"]},
+        status="resolved",
+        resolved_on=task["created_on"],
+        outcome_notes=f"{REPLY_MARK}\nHi, Thursday works.",
+    )
+    try:
+        thread = account_thread(ops, task["account_id"], task["created_on"])
+        assert [entry["text"] for entry in thread][:2] == ["Price?", "Passed on."]
+        assert thread[-1]["text"] == "Hi, Thursday works." and "(a person)" in thread[-1]["who"]
+    finally:
+        ops.execute("DELETE FROM conversations WHERE conversation_id = 'CNV-THREAD'")
+        ops.update("ctas", {"cta_id": task["cta_id"]}, **before)

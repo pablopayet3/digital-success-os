@@ -10,6 +10,7 @@ import streamlit as st
 
 from app import ui
 from app.events import customer_timeline
+from app.thread import REPLY_MARK, account_thread
 from common.config import load_yaml
 from common.settings import load_settings
 from engine.approvals import decide
@@ -69,6 +70,11 @@ def show_task(task, packet: dict) -> None:
         if packet.get("customer_quote"):
             st.write("**In the customer's words:**")
             st.info(packet["customer_quote"])
+        with st.expander("The whole conversation, as every team sees it", expanded=True):
+            # Read from the shared store each time: a reply one team sends is here for the
+            # other at once (ADR 0037).
+            for entry in account_thread(ui.store(), task["account_id"], task["created_on"]):
+                st.markdown(f"**{entry['who']}** ({entry['day']}): {entry['text']}")
         if packet.get("conversation_summary"):
             # The customer's words are quoted just above: do not repeat them here.
             summary = re.sub(r' The admin of .*? wrote: ".*?"', "", packet["conversation_summary"])
@@ -124,6 +130,67 @@ def what_happens_next(task, result: dict) -> str:
             "the holdout."
         )
     return f"The customer goes back into the play {play.name}, at its next step."
+
+
+def share_in_crm(task, reply: str) -> str:
+    """Copy a reply to the customer's other open tasks in the CRM, so Sales sees what
+    Customer Success said without leaving the CRM, and the other way round (ADR 0037)."""
+    if not reply or not crm_sync.live_enabled(ui.presenter()):
+        return ""
+    team = catalog.routing["queues"][task["queue"]]["name"]
+    others = ui.store().rows(
+        "SELECT packet FROM ctas WHERE account_id = :account AND status <> 'resolved' "
+        "AND cta_id <> :id",
+        account=task["account_id"],
+        id=task["cta_id"],
+    )
+    shared = 0
+    for other in others:
+        crm_task_id = json.loads(other["packet"]).get("crm_task_id")
+        if crm_task_id:
+            try:
+                crm_sync.add_update(crm_task_id, f"UPDATE FROM THE {team.upper()}", reply)
+                shared += 1
+            except Exception as error:  # another company's service: never block the close
+                return f" The reply could not be shared in the CRM: {str(error)[:200]}"
+    return " The reply is also on the Sales task in Salesforce." if shared else ""
+
+
+def sync_from_crm() -> None:
+    """Close here the tasks a person has marked completed in the CRM itself (ADR 0037).
+
+    At a real company a connector does this every few minutes; here, each time the page is
+    drawn, for the presenter only.
+    """
+    if not crm_sync.live_enabled(ui.presenter()):
+        return
+    open_tasks = ui.store().rows(
+        "SELECT cta_id, packet FROM ctas WHERE status <> 'resolved' AND queue = 'sales'"
+    )
+    by_crm_id = {}
+    for row in open_tasks:
+        crm_task_id = json.loads(row["packet"]).get("crm_task_id")
+        if crm_task_id:
+            by_crm_id[crm_task_id] = row["cta_id"]
+    try:
+        done = crm_sync.completed_in_crm(list(by_crm_id))
+    except Exception:  # the CRM cannot be reached: the console works on without it
+        return
+    for crm_task_id in done:
+        cta_id = by_crm_id[crm_task_id]
+        resolve_cta(
+            ui.store(),
+            catalog,
+            cta_id,
+            "resolved",
+            date.fromisoformat(ui.today()),
+            notes="Completed in Salesforce.",
+            resolved_by="salesforce",
+        )
+        st.info(
+            f"Task {crm_sync.crm_label(cta_id)} was completed in Salesforce, so {cta_id} is "
+            "closed here too."
+        )
 
 
 def complete_in_crm(cta_id: str, outcome: str, notes: str) -> str:
@@ -247,6 +314,8 @@ if top_right.button("Sign out"):
     del st.session_state.console_role
     st.rerun()
 
+sync_from_crm()
+
 if "console_message" in st.session_state:
     st.success(st.session_state.pop("console_message"))
     closed = st.session_state.pop("closed_task", None)
@@ -367,7 +436,7 @@ with st.form("resolve"):
     notes = st.text_area("Notes", placeholder="What happened, in a sentence or two.")
     if st.form_submit_button("Send the reply and close" if draft else "Resolve"):
         if reply:  # the demo sends no email: the reply is kept with the outcome
-            notes = f"{notes}\n\nReply sent to the customer:\n{reply}".strip()
+            notes = f"{notes}\n\n{REPLY_MARK}\n{reply}".strip()
         result = resolve_cta(
             ui.store(),
             catalog,
@@ -388,6 +457,7 @@ with st.form("resolve"):
                 else ""
             )
             + complete_in_crm(task["cta_id"], outcome, notes)
+            + share_in_crm(task, reply or "")
         )
         st.session_state.closed_task = {
             "account_id": task["account_id"],

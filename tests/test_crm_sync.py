@@ -315,3 +315,22 @@ def test_the_browser_sign_in_wins_over_left_over_passwords(monkeypatch):
         SALESFORCE_SECURITY_TOKEN="a token",
     )
     assert given == {"instance_url": "https://acme.example", "session_id": "a-session"}
+
+
+def test_another_teams_reply_is_added_to_the_crm_task_once_and_completions_are_read_back():
+    """ADR 0037: Sales sees in the CRM what Customer Success said, and a task completed in
+    the CRM can be closed in the console."""
+    from integrations.crm_sync import add_update, completed_in_crm
+
+    crm = FakeCrm()
+    task_id = crm.Task.create({"Subject": "[TASK-00001] a handoff", "Description": "NEXT STEP"})[
+        "id"
+    ]
+    add_update(task_id, "UPDATE FROM THE SCALED CS TEAM", "Hi Sydney,\nThursday works.", client=crm)
+    add_update(task_id, "UPDATE FROM THE SCALED CS TEAM", "Hi Sydney,\nThursday works.", client=crm)
+    description = crm.records["Task"][task_id]["Description"]
+    assert description.count("UPDATE FROM THE SCALED CS TEAM") == 1
+    assert "• Thursday works." in description
+    assert completed_in_crm([task_id], client=crm) == []
+    crm.Task.update(task_id, {"Status": "Completed"})
+    assert completed_in_crm([task_id], client=crm) == [task_id]
