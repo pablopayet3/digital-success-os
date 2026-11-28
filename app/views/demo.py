@@ -256,19 +256,23 @@ def show_handoff(conversation, tasks: list[dict]) -> None:
                 with st.container(border=True):
                     st.text(drafts[task["id"]])
             crm = st.session_state.get("demo_crm") if task["queue"] == "sales" else None
-            if crm and crm.get("ok") and crm.get("url"):
+            if crm and crm.get("ok"):
                 # The Sales task lives in Salesforce: the button opens it there.
-                st.link_button("Open this task in Salesforce", crm["url"])
-            elif crm and not crm.get("ok"):
+                if crm.get("url"):
+                    st.link_button("Open this task in Salesforce", crm["url"])
+                else:
+                    show_crm_result(crm)
+            elif crm:
                 show_crm_result(crm)
-            # The Customer Success task lives in the console (Gainsight). A Sales task that
-            # the public demo did not send waits in the console's Sales queue instead.
-            elif st.button(
-                "Open this task in the Human console"
-                if task["queue"] != "sales"
-                else "See it in the Human console's Sales queue",
-                key=f"open_{task['id']}",
-            ):
+            elif task["queue"] == "sales":
+                # The Sales task belongs in Salesforce, never in the console's button.
+                st.caption(
+                    "Not sent to Salesforce: only the presenter's handoffs go there. Sign in "
+                    "as Admin in the Human console in this same tab, come back, and run the "
+                    "story again: a button to the task in Salesforce appears here."
+                )
+            # The Customer Success task lives in the console, which plays Gainsight.
+            elif st.button("Open this task in the Human console", key=f"open_{task['id']}"):
                 st.session_state.open_task = task["id"]  # same tab: a console sign-in is kept
                 st.switch_page("views/console.py")
 
