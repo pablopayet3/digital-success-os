@@ -18,6 +18,9 @@ from engine.catalog import load_catalog
 from engine.handoff import resolve_cta
 from integrations import crm_sync
 
+# The play catalog, loaded first: the read-only example before the sign-in needs it too.
+catalog = load_catalog()
+
 # Which queues each role works. Admin sees everything.
 ROLE_QUEUES = {
     "CSM": ["pooled_csm", "support", "admin_research", "human_review"],
@@ -303,7 +306,6 @@ if "console_role" not in st.session_state:
 
 role = st.session_state.console_role
 queues = ROLE_QUEUES[role]
-catalog = load_catalog()
 top_left, top_right = st.columns([5, 1])
 team_names = [catalog.routing["queues"][queue]["name"] for queue in queues or []]
 top_left.write(

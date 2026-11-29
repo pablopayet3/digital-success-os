@@ -455,3 +455,12 @@ def test_every_task_of_a_customer_shows_the_same_whole_conversation(ops):
     finally:
         ops.execute("DELETE FROM conversations WHERE conversation_id = 'CNV-THREAD'")
         ops.update("ctas", {"cta_id": task["cta_id"]}, **before)
+
+
+def test_the_hosted_console_opens_before_the_sign_in(app_data, monkeypatch):
+    """A visitor (and the presenter before signing in) sees the sign-in and one example task."""
+    monkeypatch.setenv("DSO_HOSTED", "1")
+    monkeypatch.setenv("CONSOLE_PASSWORD_ADMIN", "a-test-password")
+    app = AppTest.from_file(str(ROOT / "app" / "views" / "console.py"), default_timeout=120).run()
+    assert not app.exception, [error.value for error in app.exception]
+    assert any(b.label == "Sign in" for b in app.button)
