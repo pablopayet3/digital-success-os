@@ -675,11 +675,12 @@ stops:
       only its own queue of tasks. Each task explains why it was created, quotes the
       customer's own words, lists what has already been tried, and recommends a next step.
     who: >
-      At a real company, these are tasks in Gainsight and in Salesforce. The Scaled CS team
-      and the Sales team work on them.
+      At a real company, this screen is Gainsight, where the Scaled CS team works its CTAs.
+      Tasks for the Sales team go to Salesforce instead, so they are not listed here.
     example: >
-      The price question from the Live demo page arrives here as a task for the Sales team.
-      When the salesperson closes it with an outcome, the journey knows what to do next.
+      The request for help with single sign-on from the Live demo page arrives here as a
+      CTA. When the success manager closes it with an outcome, the play knows what to do
+      next.
 
   - page: console
     target: "What a person receives: an example"
@@ -689,11 +690,11 @@ stops:
       created, the customer's own words, what has already been tried, a summary of the
       account, and a recommended next step.
     who: >
-      A success manager or a salesperson reads it and can act at once, without opening
-      three other systems to find the background.
+      A success manager reads it and can act at once, without opening three other systems
+      to find the background.
     example: >
-      A task created for a price question shows the customer's exact question and the
-      number of seats in use, so a reply can be written in a minute.
+      A CTA for a stalled setup shows the missing steps, the emails already sent, and the
+      seats in use, so a reply can be written in a minute.
 
   - page: console
     target: "A draft waiting for approval: an example"

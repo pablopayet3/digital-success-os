@@ -105,6 +105,8 @@ def show_task(task, packet: dict) -> None:
             st.markdown("**2. In the customer's words**")
             if packet.get("customer_quote"):
                 st.info(packet["customer_quote"])
+            else:
+                st.caption("The customer has not written: a signal started this task.")
             with st.expander("The whole conversation, as every team sees it"):
                 # Read from the shared store each time: a reply one team sends is here for the
                 # other at once (ADR 0037).
