@@ -13,6 +13,7 @@ from agents.onboarding import converse, scripted
 from agents.runner import hand_off, record_conversation
 from app import ui
 from app.demo_story import STORY, first_customer, stalled_customers
+from app.thread import REPLY_MARK
 from common.config import load_yaml
 from engine.catalog import load_catalog
 from engine.channels import render_template
@@ -333,6 +334,59 @@ def show_handoff(conversation, tasks: list[dict]) -> None:
                     st.switch_page("views/console.py")
 
 
+def start_over() -> None:
+    """Forget the story so far: both parts, their tasks, and what was sent to the CRM."""
+    st.session_state.demo_messages = []
+    for key in ("demo_tasks", "demo_crm", "demo_messages_2", "demo_tasks_2"):
+        st.session_state.pop(key, None)
+
+
+def show_team_replies(tasks: list[dict]) -> None:
+    """Step 3: what a person from the Customer Success team answered, in the conversation.
+
+    The person answers from the Human console (Gainsight, at a real company). The reply is
+    stored with the task's outcome, so it appears here as soon as the task is closed.
+    """
+    ids = [task["id"] for task in tasks if task["queue"] != "sales"]
+    if not ids:
+        return
+    rows = ui.store().rows(
+        "SELECT cta_id, queue, outcome_notes FROM ctas WHERE status = 'resolved' AND cta_id IN ("
+        + ", ".join(f"'{task_id}'" for task_id in ids)
+        + ")"
+    )
+    replies = [row for row in rows if REPLY_MARK in (row["outcome_notes"] or "")]
+    st.markdown("**Step 3. A person from the Customer Success team answers.**")
+    if not replies:
+        st.caption(
+            "Waiting for the reply. Open the task in the Human console, check the drafted reply, "
+            "choose an outcome and select Send the reply and close. Then come back to this page: "
+            "the reply appears here, in the customer's conversation."
+        )
+        return
+    for row in replies:
+        team = QUEUE_NAMES.get(row["queue"], row["queue"])
+        reply = row["outcome_notes"].split(REPLY_MARK, 1)[1].strip()
+        with st.chat_message("human", avatar=":material/support_agent:"):
+            st.markdown(f"**{team} (a person), from the Human console**")
+            st.write(reply)
+
+
+def show_agent_details(conversation) -> None:
+    """What the agent did behind its answers: the tools, the searches, the model calls."""
+    with st.expander("What the agent did behind the answer"):
+        st.write("Tool calls")
+        st.json(conversation.tool_calls)
+        st.write("Help center searches, with each score and whether an article covers the question")
+        st.json(conversation.searches)
+        models = sorted({c["model"] for c in conversation.llm_log if c["role"] == "agent"})
+        st.caption(
+            f"Prompt {conversation.prompt_version}. Model calls: {len(conversation.llm_log)}. "
+            f"Agent replies written by: "
+            f"{', '.join(models) or 'no agent model (a hard rule stopped it first)'}."
+        )
+
+
 def show_crm_result(crm: dict) -> None:
     if crm["ok"]:
         link = f" [Open it in the CRM]({crm['url']})." if crm.get("url") else ""
@@ -385,9 +439,8 @@ with tab_chat:
     start = first_customer(list(labels.values()))
     account_id = labels[st.selectbox("You are the admin of (select)", list(labels), index=start)]
     if st.session_state.get("demo_account") != account_id:
-        st.session_state.demo_account, st.session_state.demo_messages = account_id, []
-        st.session_state.pop("demo_tasks", None)
-        st.session_state.pop("demo_crm", None)
+        st.session_state.demo_account = account_id
+        start_over()
 
     # Where this conversation sits in the loop: the signal, and the play it triggers.
     firing = ui.query(
@@ -434,19 +487,23 @@ with tab_chat:
 
     st.markdown("**Step 2. The customer replies to that message.**")
     with st.form("story"):
-        st.write("**The scripted story.** Run it with one click, or edit the two messages first.")
+        st.write(
+            "**The scripted story, in two parts.** Part 1: a setup question the agent answers, "
+            "then a request for help that goes to the Customer Success team. A person answers "
+            "it from the Human console, and the reply appears here. Part 2: a price question, "
+            "which goes to Sales. Run it as written, or edit the messages first."
+        )
         # Messages are kept short: on the public demo each one may be sent to a paid model.
         first = st.text_input("The customer replies", STORY[0], max_chars=MAX_MESSAGE)
         second = st.text_input("Then asks", STORY[1], max_chars=MAX_MESSAGE)
+        third = st.text_input("Part 2, later, the customer writes", STORY[2], max_chars=MAX_MESSAGE)
         run, _, over = st.columns([1, 4, 1])
         if run.form_submit_button("Run the story"):
+            start_over()
             st.session_state.demo_messages = [first, second]
-            st.session_state.pop("demo_tasks", None)
-            st.session_state.pop("demo_crm", None)
         if over.form_submit_button("Start over"):
-            st.session_state.demo_messages = []
-            st.session_state.pop("demo_tasks", None)
-            st.session_state.pop("demo_crm", None)
+            start_over()
+    st.session_state.demo_part_two = third
 
     st.caption(
         "Or type your own message. For example: Where do I set up single sign-on? How much "
@@ -486,18 +543,34 @@ with tab_chat:
                 sales = [task for task in st.session_state.demo_tasks if task["queue"] == "sales"]
                 st.session_state.demo_crm = send_to_crm(sales[0]["id"]) if sales else None
             show_handoff(conversation, st.session_state.demo_tasks)
-        with st.expander("What the agent did behind the answer"):
-            st.write("Tool calls")
-            st.json(conversation.tool_calls)
-            st.write(
-                "Help center searches, with each score and whether an article covers the question"
-            )
-            st.json(conversation.searches)
-            models = sorted({c["model"] for c in conversation.llm_log if c["role"] == "agent"})
-            st.caption(
-                f"Prompt {conversation.prompt_version}. Model calls: {len(conversation.llm_log)}. "
-                f"Agent replies written by: {', '.join(models) or 'no agent model (a hard rule stopped it first)'}."
-            )
+            show_team_replies(st.session_state.demo_tasks)
+        show_agent_details(conversation)
+
+    # Part 2: later, the same customer writes again, with a question only Sales answers.
+    if st.session_state.get("demo_tasks") and not st.session_state.get("demo_messages_2"):
+        st.markdown("**Step 4. Later, the customer writes again.**")
+        if st.button(f'Run part 2: "{st.session_state.demo_part_two}"'):
+            st.session_state.demo_messages_2 = [st.session_state.demo_part_two]
+            st.rerun()
+    if st.session_state.get("demo_messages_2"):
+        st.markdown("**Step 4. Later, the customer writes again.**")
+        account = records(
+            ui.query(f"SELECT * FROM gold.account_current WHERE account_id = '{account_id}'")
+        )[0]
+        with st.spinner("The agent is reading the message..."):
+            later = converse(account, scripted(st.session_state.demo_messages_2))
+        for turn in later.transcript:
+            with st.chat_message("user" if turn["role"] == "customer" else "assistant"):
+                st.write(turn["text"])
+        if later.outcome == "escalated":
+            needs = [later.escalation, *later.more_escalations]
+            if "demo_tasks_2" not in st.session_state:
+                with st.spinner("Creating a task for each team, with the full context..."):
+                    st.session_state.demo_tasks_2 = create_tasks(account, later, needs)
+                sales = [task for task in st.session_state.demo_tasks_2 if task["queue"] == "sales"]
+                st.session_state.demo_crm = send_to_crm(sales[0]["id"]) if sales else None
+            show_handoff(later, st.session_state.demo_tasks_2)
+        show_agent_details(later)
 
 if tab_day is not None:
     with tab_day:

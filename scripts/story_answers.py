@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from agents.llm import get_llm  # noqa: E402
 from agents.onboarding import converse, scripted  # noqa: E402
 from app import ui  # noqa: E402
-from app.demo_story import STORY, demo_accounts  # noqa: E402
+from app.demo_story import PART_ONE, PART_TWO, demo_accounts  # noqa: E402
 from engine.context import records  # noqa: E402
 
 CUSTOMERS = 5  # the first customers in the page's list, which the page opens on
@@ -44,11 +44,12 @@ def main() -> None:
         account = records(
             ui.query(f"SELECT * FROM gold.account_current WHERE account_id = '{account_id}'")
         )[0]
-        conversation = converse(account, scripted(STORY))
-        print(
-            f"{account_id} {account['account_name']}: {conversation.outcome}, "
-            f"{len(conversation.llm_log)} model calls"
-        )
+        for part in (PART_ONE, PART_TWO):  # the story's two conversations
+            conversation = converse(account, scripted(part))
+            print(
+                f"{account_id} {account['account_name']}: {conversation.outcome}, "
+                f"{len(conversation.llm_log)} model calls"
+            )
     print(llm.summary())
 
 

@@ -97,9 +97,12 @@ def test_a_diagram_the_translator_does_not_know_is_refused_not_guessed():
 
 
 def test_the_scripted_story_ends_in_one_task_for_sales_and_one_for_customer_success(app_data, ops):
-    """One click: a setup question is answered; the next message needs two teams, so it
-    becomes two tasks, one owner each, each with a draft reply, and the customer is told."""
+    """Part 1: a setup question is answered, then a request for a person becomes a task for
+    the Customer Success team. A person's reply from the console appears in the conversation.
+    Part 2: a price question becomes a task for Sales. One owner each, each with a draft."""
     import json
+
+    from app.thread import REPLY_MARK
 
     before = {row["cta_id"] for row in ops.rows("SELECT cta_id FROM ctas")}
     enrollments = ops.rows("SELECT * FROM enrollments")
@@ -107,6 +110,24 @@ def test_the_scripted_story_ends_in_one_task_for_sales_and_one_for_customer_succ
     app = AppTest.from_file(str(ROOT / "app" / "views" / "demo.py"), default_timeout=120).run()
     try:
         next(button for button in app.button if button.label == "Run the story").click().run()
+        assert not app.exception, [error.value for error in app.exception]
+        first = [row for row in ops.rows("SELECT * FROM ctas") if row["cta_id"] not in before]
+        assert [task["queue"] for task in first] == ["pooled_csm"]
+        assert "Waiting for the reply" in " ".join(c.value for c in app.caption)
+
+        # A person answers from the Human console: the reply shows in the conversation.
+        ops.execute(
+            "UPDATE ctas SET status = 'resolved', outcome_notes = :notes WHERE cta_id = :id",
+            notes=f"{REPLY_MARK}\nHappy to help with single sign-on.",
+            id=first[0]["cta_id"],
+        )
+        app.run()
+        thread = " ".join(block.value for m in app.chat_message for block in m.markdown)
+        assert "Happy to help with single sign-on." in thread
+
+        # Part 2: later, the price question goes to Sales.
+        part_two = next(button for button in app.button if button.label.startswith("Run part 2"))
+        part_two.click().run()
         assert not app.exception, [error.value for error in app.exception]
         handoff = " ".join(warning.value for warning in app.warning)
         assert "Sales team" in handoff and "Scaled CS team" in handoff

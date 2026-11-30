@@ -31,11 +31,12 @@ anything: it is a shared demo, and an admin can reset it.
 1. Open **Live demo**. The blue box shows a signal firing on a real account in the data,
    the play that signal triggers, and whether this account is treated or held out.
 2. Press **Run the story**. The account's admin asks how to invite the team; the agent
-   answers from the help centre. Then the admin asks what ten more seats would cost.
-3. The agent does not answer that. A rule written in code hands the price question to
-   Sales (a task in Salesforce) and the setup help to the Customer Success team (a CTA in
-   Gainsight, which the Human console plays) before any model is asked. Note the CTA's
-   number (for example `CTA-00087`).
+   answers from the help centre. Then the admin asks for help setting up single sign-on.
+3. The agent does not answer that. A rule written in code hands it to the Customer
+   Success team (a CTA in Gainsight, which the Human console plays) before any model is
+   asked. Note the CTA's number (for example `CTA-00087`). After you answer it in the
+   console (step 2 below), the reply appears in the conversation, and **Run part 2** sends
+   a price question, which goes to Sales in Salesforce.
 
 The line at the top of every page says who answers as the agent. With a key in the
 host's settings it is the real model, within a small budget. Without one, the replies

@@ -10,13 +10,16 @@ import pandas as pd
 
 from app import ui
 
-# The two messages of the demo path: a setup question the agent answers, then a message
-# with two needs, a price (Sales, in Salesforce) and a person to help with single sign-on
-# (the Customer Success team, in Gainsight). Each need gets one owner.
+# The demo path, in two parts. Part 1: a setup question the agent answers, then a request for
+# a person to help with single sign-on, which goes to the Customer Success team (a CTA in
+# Gainsight, played by the Human console). A person answers there, and the reply shows in the
+# customer's conversation. Part 2, later: a price question, which goes to Sales (Salesforce).
 STORY = [
     "How do I invite my whole team at once?",
-    "Thanks. How much would 10 more seats cost? And could someone help us set up single sign-on?",
+    "Thanks. Could someone help us set up single sign-on?",
+    "One more question. How much would 10 more seats cost?",
 ]
+PART_ONE, PART_TWO = STORY[:2], STORY[2:]
 
 
 def stalled_customers() -> pd.DataFrame:

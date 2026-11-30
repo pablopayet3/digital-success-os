@@ -567,14 +567,17 @@ stops:
       that starts the onboarding play.
 
   - page: demo
-    target: The scripted story.
+    target: The scripted story, in two parts.
     title: Run the story
     what: >
       Select "Run the story". First, the customer asks how to invite their team, and the AI
       agent answers from the help center, using that customer's own data. Then the customer
-      asks for a price. A rule written in code passes that question to the Sales team.
+      asks for help with single sign-on. A rule written in code passes that request to the
+      Customer Success team, and their reply appears here. Part 2 is a price question for
+      Sales.
     who: >
-      The Sales team receives the task. The price question never reaches the AI model.
+      The Customer Success team answers from the Human console, and the Sales team receives
+      the price question in Salesforce. Neither request reaches the AI model.
     example: >
       The question "How much would 10 more seats cost?" becomes a task for the Sales team,
       with a summary of the conversation attached.
