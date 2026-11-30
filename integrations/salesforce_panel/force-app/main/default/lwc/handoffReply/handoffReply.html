@@ -1,0 +1,58 @@
+<template>
+    <lightning-card title="Reply to the customer" icon-name="standard:email">
+        <div class="slds-p-horizontal_medium">
+            <template lwc:if={loaded}>
+                <template lwc:if={done}>
+                    <p class="slds-text-color_success slds-m-bottom_small">
+                        Completed. The reply is logged on the account and the outcome went back to the play.
+                    </p>
+                </template>
+                <template lwc:if={customerWords}>
+                    <p class="slds-text-title_caps slds-m-top_x-small">The customer wrote</p>
+                    <p class="slds-box slds-box_x-small slds-theme_shade slds-m-bottom_small">{customerWords}</p>
+                </template>
+                <template lwc:if={agentDid}>
+                    <p class="slds-text-title_caps">What the agent already did</p>
+                    <p class="slds-m-bottom_small">{agentDid}</p>
+                </template>
+                <template lwc:if={nextStep}>
+                    <p class="slds-text-title_caps">Next step</p>
+                    <p class="slds-m-bottom_small">{nextStep}</p>
+                </template>
+                <template lwc:if={to}>
+                    <p class="slds-text-body_small slds-m-bottom_xx-small">{to}</p>
+                </template>
+                <lightning-textarea
+                    label="Drafted reply: check it, edit it, send it"
+                    value={reply}
+                    onchange={handleReply}
+                    disabled={done}
+                    class="reply"
+                ></lightning-textarea>
+                <lightning-combobox
+                    label="Outcome"
+                    value={outcome}
+                    options={outcomes}
+                    onchange={handleOutcome}
+                    disabled={done}
+                ></lightning-combobox>
+                <template lwc:if={notDone}>
+                    <div class="slds-m-top_small slds-m-bottom_small">
+                        <lightning-button
+                            variant="brand"
+                            label="Send reply and complete"
+                            onclick={handleSend}
+                            disabled={cantSend}
+                        ></lightning-button>
+                    </div>
+                </template>
+                <p class="slds-text-body_small slds-text-color_weak">
+                    Synthetic data, fictional company. In this demo the reply is logged on the account, not emailed.
+                </p>
+            </template>
+            <template lwc:else>
+                <p>Loading the handoff…</p>
+            </template>
+        </div>
+    </lightning-card>
+</template>
