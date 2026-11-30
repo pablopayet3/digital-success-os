@@ -13,6 +13,7 @@ from streamlit.testing.v1 import AppTest
 from app.diagrams import BLOCK, mermaid_to_dot
 from common.paths import ROOT
 from experiments.analyze import analyse
+from integrations import crm_sync
 
 PAGES = [
     "overview", "accounts", "plays", "agent", "console", "quality", "pilot", "operating", "demo", "ask",
@@ -113,8 +114,16 @@ def test_the_scripted_story_ends_in_one_task_for_sales_and_one_for_customer_succ
         new = [row for row in ops.rows("SELECT * FROM ctas") if row["cta_id"] not in before]
         assert sorted(task["queue"] for task in new) == ["pooled_csm", "sales"]
         for task in new:
-            assert task["source"] == "agent" and task["cta_id"] in handoff
-            assert json.loads(task["packet"])["draft_reply"].startswith("Hi ")
+            # The Sales task is named as Salesforce names it (TASK-), the CS one as a CTA.
+            label = crm_sync.crm_label(task["cta_id"]) if task["queue"] == "sales" else None
+            assert task["source"] == "agent" and (label or task["cta_id"]) in handoff
+            packet = json.loads(task["packet"])
+            assert packet["draft_reply"].startswith("Hi ")
+            # A task made on this page carries the real time, in US Eastern time.
+            assert packet["real_created_at"].endswith(" ET") and packet["real_due_on"]
+        # The box lists what the person receives, as slide 14 of the deck does.
+        for part in ("Signal and play:", "The customer wrote:", "Already tried:", "Deadline:"):
+            assert part in handoff, part
         # The warm handoff: the customer is told who takes over, and by when.
         said = " ".join(
             message.markdown[0].value for message in app.chat_message if message.markdown
@@ -174,7 +183,7 @@ def test_only_an_admin_on_the_hosted_demo_is_offered_the_reset(app_data, monkeyp
     """Visitors share one hosted store, so an admin can put it back. Nobody else can."""
     monkeypatch.setenv("DSO_HOSTED", "1")
     console = str(ROOT / "app" / "views" / "console.py")
-    for role, offered in (("Admin", True), ("Sales", False)):
+    for role, offered in (("Admin", True), ("CSM", False)):
         app = AppTest.from_file(console, default_timeout=120)
         app.session_state["console_role"] = role
         app.run()
@@ -354,7 +363,7 @@ def test_every_choice_of_a_filter_has_a_meaning_to_hover_over(app_data):
                 known = meanings[one.label]["choices"]
                 assert choice in known, f"{page}: '{one.label}' does not explain '{choice}'"
                 checked += 1
-    assert checked >= 15  # the three filters of the Accounts page and the console's roles
+    assert checked >= 14  # the three filters of the Accounts page and the console's two roles
 
 
 def test_the_meanings_of_the_choices_agree_with_the_configuration():

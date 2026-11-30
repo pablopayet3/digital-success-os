@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import streamlit as st
@@ -86,6 +89,41 @@ def rows(sql: str, **parameters) -> pd.DataFrame:
 def today() -> str:
     latest = query("SELECT max(snapshot_date) AS today FROM gold.account_current")
     return str(pd.Timestamp(latest["today"][0]).date())
+
+
+# How a touch ended, in plain words (engine/channels.py lists the outcomes).
+OUTCOME_WORDS = {
+    "no_uptake": "no reply",
+    "resolved": "resolved",
+    "escalated": "passed to a person",
+    "unavailable": "not available",
+}
+
+
+def plain_touch(item: str) -> str:
+    """One line of a handoff's "what was tried", in plain words.
+
+    "2026-06-03: email 'setup_guide' (opened)" becomes "the setup guide email on 2026-06-03,
+    opened". Anything in another shape is shown as it is.
+    """
+    found = re.match(r"^(\S+): (\w+) '([^']+)'(?: \((\w+)\))?$", item)
+    if not found:
+        return item
+    day, channel, template, outcome = found.groups()
+    channel = {"in_app": "in-app message"}.get(channel, channel)
+    words = f"the {template.replace('_', ' ')} {channel} on {day}"
+    if not outcome:
+        return words
+    return f"{words}, {OUTCOME_WORDS.get(outcome, outcome.replace('_', ' '))}"
+
+
+EASTERN = ZoneInfo("America/New_York")
+
+
+def real_now() -> datetime:
+    """The real time in US Eastern. The fictional world runs on its own calendar (see
+    today()), but a task a visitor creates on the Live demo is stamped with the real time."""
+    return datetime.now(EASTERN)
 
 
 def pct(value, digits: int = 0) -> str:

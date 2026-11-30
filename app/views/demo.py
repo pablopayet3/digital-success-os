@@ -4,6 +4,7 @@ import hmac
 import json
 import os
 import re
+from datetime import date, timedelta
 
 import streamlit as st
 
@@ -26,6 +27,7 @@ DECIDED_BY = {
     "failure": "a safety net, because the agent could not answer",
 }
 QUEUE_NAMES = {key: queue["name"] for key, queue in load_yaml("routing.yaml")["queues"].items()}
+SIGNAL_NAMES = {item["id"]: item["name"] for item in load_yaml("job.yaml")["signals"]}
 # The steps of a play's ladder, in plain words for the page.
 LADDER_WORDS = {
     "digital": "an email first",
@@ -127,6 +129,22 @@ def send_to_crm(task_id: str) -> dict | None:
             return {"ok": False, "error": str(error)[:300]}
 
 
+def stamp_real_time(store, task_id: str) -> None:
+    """Write the real time (US Eastern) on a task made on this page.
+
+    The fictional world runs on its own calendar, so the task's own dates are in that
+    calendar. A visitor who has just made a task expects to see today's date and time, so the
+    packet also carries those, and the reply time counted from today (as in the CRM).
+    """
+    task = store.one("SELECT * FROM ctas WHERE cta_id = :id", id=task_id)
+    packet = json.loads(task["packet"])
+    now = ui.real_now()
+    days = (date.fromisoformat(task["sla_due_on"]) - date.fromisoformat(task["created_on"])).days
+    packet["real_created_at"] = now.strftime("%Y-%m-%d %H:%M ET")
+    packet["real_due_on"] = (now.date() + timedelta(days=days)).isoformat()
+    store.update("ctas", {"cta_id": task_id}, packet=json.dumps(packet))
+
+
 def create_tasks(account: dict, conversation, needs: list) -> list[dict]:
     """One task per team the customer needs, each with its draft reply.
 
@@ -190,6 +208,7 @@ def create_tasks(account: dict, conversation, needs: list) -> list[dict]:
         if enrollment and not linked:
             # Context only: closing this task must not move the play, the CS task does that.
             store.update("ctas", {"cta_id": task_id}, enrollment_id=None)
+        stamp_real_time(store, task_id)
         tasks.append({"id": task_id, "queue": need.queue, "why": need.why})
         if linked:  # the play now waits for the person, as at its own person step
             store.update(
@@ -225,8 +244,8 @@ def where_it_lands(task: dict) -> str:
         if (st.session_state.get("demo_crm") or {}).get("ok"):
             return f"Task {label} is in Salesforce, in the Sales team's queue."
         return (
-            f"Task {label} goes to the Sales team's queue in Salesforce. The public demo does "
-            f"not send it, so here it waits in the Human console's Sales queue as {task['id']}."
+            f"Task {label}, in the Sales team's queue in Salesforce. The public demo does not "
+            "send it there."
         )
     team = QUEUE_NAMES.get(task["queue"], task["queue"])
     return (
@@ -235,26 +254,69 @@ def where_it_lands(task: dict) -> str:
     )
 
 
+def handoff_lines(conversation, task: dict, packet: dict, decided: str) -> list[str]:
+    """What the person receives, in the order the deck's slide 14 lists it.
+
+    The signal and play that led here, the customer's words, what was tried, the next step
+    and the deadline. The draft reply is shown under the box, in full.
+    """
+    trigger = packet.get("trigger") or {}
+    why = task["why"].replace(": goes to ", ", so it goes to ")
+    lines = [f"- **Why:** {why} Decided by {decided}."]
+    signal = SIGNAL_NAMES.get(trigger.get("signal"), trigger.get("signal"))
+    play = load_catalog().play(trigger["play"]).name if trigger.get("play") else None
+    if signal or play:
+        lines.append(
+            f"- **Signal and play:** {' → '.join(part for part in (signal, play) if part)}"
+        )
+    missing = re.search(r"Setup still missing: (.*)\.$", conversation.summary or "")
+    if missing:
+        lines.append(f"- **Setup still missing:** {missing.group(1)}")
+    quote = packet.get("customer_quote") or conversation.customer_quote
+    if quote:
+        lines.append(f'- **The customer wrote:** "{quote}"')
+    tried = [ui.plain_touch(item) for item in packet.get("what_was_tried") or []]
+    answered = sum(
+        1
+        for turn in conversation.transcript
+        if turn["role"] == "agent" and turn.get("kind") != "handoff"
+    )
+    if answered:
+        tried.append(
+            f"the AI agent answered {answered} {'question' if answered == 1 else 'questions'}"
+        )
+    lines.append(f"- **Already tried:** {'; '.join(tried) if tried else 'nothing yet'}")
+    if packet.get("recommended_next_step"):
+        lines.append(f"- **Next step:** {packet['recommended_next_step']}")
+    due = packet.get("real_due_on") or packet.get("sla_due_at")
+    if due:
+        made = packet.get("real_created_at")
+        lines.append(f"- **Deadline:** {due}" + (f" (created {made})" if made else ""))
+    lines.append(f"- **Where it lands:** {where_it_lands(task)}")
+    return lines
+
+
 def show_handoff(conversation, tasks: list[dict]) -> None:
-    """One box per team: who owns it, where it lands, and the reply drafted for them."""
+    """One box per team, with what the person receives, then the reply drafted for them."""
     decided = DECIDED_BY.get(conversation.escalated_by, conversation.escalated_by)
     rows = ui.store().rows(
         "SELECT cta_id, packet FROM ctas WHERE cta_id IN ("
         + ", ".join(f"'{task['id']}'" for task in tasks)
         + ")"
     )
-    drafts = {row["cta_id"]: json.loads(row["packet"]).get("draft_reply") for row in rows}
+    packets = {row["cta_id"]: json.loads(row["packet"]) for row in rows}
     for column, task in zip(st.columns(len(tasks)), tasks, strict=True):
         team = QUEUE_NAMES.get(task["queue"], task["queue"])
+        packet = packets.get(task["id"], {})
         with column:
             st.warning(
-                f"**Handed to a person: {team}.** {task['why']}\n\n"
-                f"Decided by {decided}. {where_it_lands(task)}"
+                f"**Handed to a person: {team}**\n\n"
+                + "\n".join(handoff_lines(conversation, task, packet, decided))
             )
-            if drafts.get(task["id"]):
+            if packet.get("draft_reply"):
                 st.markdown("**Draft reply, ready for the person to check and send:**")
                 with st.container(border=True):
-                    st.text(drafts[task["id"]])
+                    st.text(packet["draft_reply"])
             crm = st.session_state.get("demo_crm") if task["queue"] == "sales" else None
             if crm and crm.get("ok"):
                 # The Sales task lives in Salesforce: the button opens it there.
@@ -264,36 +326,11 @@ def show_handoff(conversation, tasks: list[dict]) -> None:
                     show_crm_result(crm)
             elif crm:
                 show_crm_result(crm)
-            elif task["queue"] == "sales":
-                # The Sales task belongs in Salesforce, never in the console's button.
-                st.caption(
-                    "Not sent to Salesforce: only the presenter's handoffs go there. Sign in "
-                    "as Admin in the Human console in this same tab, come back, and run the "
-                    "story again: a button to the task in Salesforce appears here."
-                )
-            # The Customer Success task lives in the console, which plays Gainsight.
-            elif st.button("Open this task in the Human console", key=f"open_{task['id']}"):
-                st.session_state.open_task = task["id"]  # same tab: a console sign-in is kept
-                st.switch_page("views/console.py")
-
-    st.markdown("**Each person receives, with the task:**")
-    missing = re.search(r"Setup still missing: (.*)\.$", conversation.summary or "")
-    answered = sum(
-        1
-        for turn in conversation.transcript
-        if turn["role"] == "agent" and turn.get("kind") != "handoff"
-    )
-    lines = [f'- **The customer wrote:** "{conversation.customer_quote}"']
-    if conversation.escalated_by == "hard_rule" and missing:
-        lines.append(
-            f"- **Already answered by the agent:** {answered} earlier "
-            f"{'question' if answered == 1 else 'questions'}"
-        )
-        lines.append(f"- **Setup still missing:** {missing.group(1)}")
-    else:  # the agent wrote the summary itself: show it as it is
-        lines.append(f"- **Summary:** {conversation.summary}")
-    lines.append("- **The account at a glance:** health, seats, edition, renewal date, tickets")
-    st.markdown("\n".join(lines))
+            elif task["queue"] != "sales":
+                # The Customer Success task lives in the console, which plays Gainsight.
+                if st.button("Open this task in the Human console", key=f"open_{task['id']}"):
+                    st.session_state.open_task = task["id"]  # same tab: a console sign-in is kept
+                    st.switch_page("views/console.py")
 
 
 def show_crm_result(crm: dict) -> None:

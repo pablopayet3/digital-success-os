@@ -11,7 +11,7 @@ request keeps the app awake from 06:00 to 22:00 US Eastern time. At other hours 
 page can take a minute to appear.
 
 **Sign-in details** for the Human console are sent to you separately. There is one
-password per role: CSM, Sales and Admin. They are never written in this repository.
+password per role: CSM and Admin. They are never written in this repository.
 
 When you open the app, a guided tour starts: a small window in a corner that explains
 one metric or one section at a time, and frames it on the page. Each stop says what the
@@ -32,8 +32,10 @@ anything: it is a shared demo, and an admin can reset it.
    the play that signal triggers, and whether this account is treated or held out.
 2. Press **Run the story**. The account's admin asks how to invite the team; the agent
    answers from the help centre. Then the admin asks what ten more seats would cost.
-3. The agent does not answer that. A rule written in code hands it to Sales before any
-   model is asked, and a task is created. Note its number (for example `CTA-00087`).
+3. The agent does not answer that. A rule written in code hands the price question to
+   Sales (a task in Salesforce) and the setup help to the Customer Success team (a CTA in
+   Gainsight, which the Human console plays) before any model is asked. Note the CTA's
+   number (for example `CTA-00087`).
 
 The line at the top of every page says who answers as the agent. With a key in the
 host's settings it is the real model, within a small budget. Without one, the replies
@@ -44,7 +46,9 @@ on the Agents page.
 
 ## 2. Pick the task up as the person it was sent to (2 minutes)
 
-1. Open **Human console**. Choose the role **Sales** and enter its password.
+1. Open **Human console**. Choose the role **CSM** and enter its password. The console
+   plays Gainsight, so it holds the Customer Success team's task; the Sales task goes to
+   Salesforce.
 2. Open your task. This is the handoff packet: why it is on your desk, the customer's own
    words, what the agent already did, the account at a glance, a recommended next step.
 3. Under **Close the task**, choose `expansion_opportunity` and press **Resolve**. The
@@ -69,7 +73,7 @@ On the Live demo page, press **Start over** and type your own message.
 | `Can I talk to someone?` | Handed to a person at once, marked high priority |
 | `This is useless. Nothing works and I am sick of it!` | Frustration is detected and a person takes over |
 | `We get an error every time we open a board` | Handed to Support: a fault is Support's to fix, not the agent's |
-| Sign in to the console as **CSM** instead of Sales | Different queues: each role sees only the work it owns |
+| Sign in to the console as **Admin** instead of CSM | Every Customer Success queue; Sales tasks stay in Salesforce |
 | Close a task as `agent_should_have_handled` | It lands in the review queue (Agents page) as a draft test case for the agent |
 
 ## Where to look next

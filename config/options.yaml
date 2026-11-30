@@ -55,10 +55,9 @@ Role:
       A customer success manager. Sees the tasks for the shared success team, for Support,
       for the research of a missing contact, and the customer replies that a person must
       read.
-    Sales: >
-      A salesperson who owns accounts. Sees only the tasks sent to Sales, such as a
-      customer who asked for a price.
-    Admin: The administrator of this system. Sees the tasks of every team.
+    Admin: >
+      The administrator of this system. Sees every Customer Success queue. Tasks for the
+      Sales team are in Salesforce, not in this console.
 
 # What happens next for each outcome is set in config/routing.yaml (`next_state`).
 Outcome:

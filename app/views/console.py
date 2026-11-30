@@ -21,12 +21,14 @@ from integrations import crm_sync
 # The play catalog, loaded first: the read-only example before the sign-in needs it too.
 catalog = load_catalog()
 
-# Which queues each role works. Admin sees everything.
+# Which queues each role works. Admin sees every queue this console holds.
+# The console plays Gainsight, so it holds the Customer Success side only: a task for the
+# Sales team is a task in Salesforce, and never appears here.
 ROLE_QUEUES = {
     "CSM": ["pooled_csm", "support", "admin_research", "human_review"],
-    "Sales": ["sales"],
     "Admin": None,
 }
+SALES_QUEUE = "sales"
 
 st.title("Human console")
 ui.job_intro("console")
@@ -46,51 +48,85 @@ SIGNALS = {item["id"]: item["name"] for item in load_yaml("job.yaml")["signals"]
 SOURCES = {"agent": "the AI agent", "journey": "a play", "mailbox": "the shared mailbox"}
 
 
+def summary_lines(summary: str) -> list[str]:
+    """The agent's summary, one fact per line, in plain words.
+
+    "Pricing question: goes to the Sales team. The agent had answered 1 earlier message(s).
+    Setup still missing: a, b." becomes three lines, with the count written properly.
+    """
+    # The customer's words are quoted on the page already: do not repeat them here.
+    summary = re.sub(r' The admin of .*? wrote: ".*?"', "", summary)
+
+    def answered(found: re.Match) -> str:
+        count = int(found.group(1))
+        return f"The agent answered {count} earlier {'question' if count == 1 else 'questions'}."
+
+    summary = re.sub(r"The agent had answered (\d+) earlier message\(s\)\.", answered, summary)
+    lines = [line.strip() for line in re.split(r"(?<=\.) (?=[A-Z])", summary) if line.strip()]
+    if lines:  # "Pricing question: goes to the Sales team." reads better as one sentence
+        lines[0] = lines[0].replace(": goes to ", ", so it goes to ")
+    return lines
+
+
 def show_task(task, packet: dict) -> None:
     """Draw one task as the person who receives it sees it: the handoff packet."""
     st.header(f"{task['title']}")
     reason = REASONS.get(task["reason_code"], task["reason_code"])
+    made = packet.get("real_created_at") or task["created_on"]
+    due = packet.get("real_due_on") or task["sla_due_on"]
     st.caption(
         f"{packet['account_name']} ({task['account_id']}) | {reason} | priority: "
-        f"{task['priority']} | due {task['sla_due_on']}"
+        f"{task['priority']} | created {made} | due {due}"
     )
 
+    # The packet in four boxes, in the order the person reads it (the deck's slide 14 lists
+    # the same things): why it is here, the customer's words, what was tried, what to do next.
     left, right = st.columns(2)
     with left:
-        st.subheader("Why this is on your desk")
         trigger = packet["trigger"]
-        source = SOURCES.get(trigger.get("source"), trigger.get("source"))
-        play = catalog.play(trigger["play"]).name if trigger.get("play") else None
-        st.write(f"**From:** {source}" + (f", in the play {play}" if play else ""))
-        if trigger.get("signal"):
-            name = SIGNALS.get(trigger["signal"], trigger["signal"])
-            st.write(f"**Signal:** {name}. {trigger.get('evidence') or ''}")
-        else:
-            # Not from a journey step (the agent or the mailbox handed off): show what is firing.
-            firing = trigger.get("all_signals_firing") or {}
-            listed = "; ".join(f"{SIGNALS.get(key, key)} ({why})" for key, why in firing.items())
-            st.write(f"**Signals firing on the account:** {listed or 'none today'}.")
-        if packet.get("customer_quote"):
-            st.write("**In the customer's words:**")
-            st.info(packet["customer_quote"])
-        with st.expander("The whole conversation, as every team sees it", expanded=True):
-            # Read from the shared store each time: a reply one team sends is here for the
-            # other at once (ADR 0037).
-            for entry in account_thread(ui.store(), task["account_id"], task["created_on"]):
-                st.markdown(f"**{entry['who']}** ({entry['day']}): {entry['text']}")
-        if packet.get("conversation_summary"):
-            # The customer's words are quoted just above: do not repeat them here.
-            summary = re.sub(r' The admin of .*? wrote: ".*?"', "", packet["conversation_summary"])
-            st.write(f"**What happened with the agent:** {summary}")
-        st.write("**What was already tried:**")
-        for item in packet.get("what_was_tried") or ["Nothing yet."]:
-            st.write(f"- {item}")
-        st.success(f"**Recommended next step:** {packet['recommended_next_step']}")
-        contact = packet.get("contact")
-        if contact:
-            st.write(
-                f"**Contact:** {contact.get('full_name') or contact.get('name')} ({contact.get('role')}), {contact.get('email')}"
-            )
+        with st.container(border=True):
+            st.markdown("**1. Why it is on your desk**")
+            source = SOURCES.get(trigger.get("source"), trigger.get("source"))
+            play = catalog.play(trigger["play"]).name if trigger.get("play") else None
+            lines = [f"- **From:** {source}" + (f", in the play {play}" if play else "")]
+            if trigger.get("signal"):
+                name = SIGNALS.get(trigger["signal"], trigger["signal"])
+                lines.append(f"- **Signal:** {name}. {trigger.get('evidence') or ''}")
+            else:
+                # Not from a journey step (the agent or the mailbox handed off): what is firing.
+                firing = trigger.get("all_signals_firing") or {}
+                listed = "; ".join(
+                    f"{SIGNALS.get(key, key)} ({why})" for key, why in firing.items()
+                )
+                lines.append(f"- **Signals firing on the account:** {listed or 'none today'}.")
+            lines.append(f"- **Reason:** {reason}")
+            st.markdown("\n".join(lines))
+        with st.container(border=True):
+            st.markdown("**2. In the customer's words**")
+            if packet.get("customer_quote"):
+                st.info(packet["customer_quote"])
+            with st.expander("The whole conversation, as every team sees it"):
+                # Read from the shared store each time: a reply one team sends is here for the
+                # other at once (ADR 0037).
+                for entry in account_thread(ui.store(), task["account_id"], task["created_on"]):
+                    st.markdown(f"**{entry['who']}** ({entry['day']}): {entry['text']}")
+        with st.container(border=True):
+            st.markdown("**3. What was already tried**")
+            tried = [ui.plain_touch(item) for item in packet.get("what_was_tried") or []]
+            if packet.get("conversation_summary"):
+                tried += summary_lines(packet["conversation_summary"])
+            st.markdown("\n".join(f"- {item}" for item in tried or ["Nothing yet."]))
+        with st.container(border=True):
+            st.markdown("**4. What to do next**")
+            st.success(f"**Next step:** {packet['recommended_next_step']}")
+            lines = [f"- **Reply by:** {due}"]
+            contact = packet.get("contact")
+            if contact:
+                name = contact.get("full_name") or contact.get("name")
+                lines.append(
+                    f"- **Contact:** {name} ({contact.get('role')}), {contact.get('email')}"
+                )
+            st.markdown("\n".join(lines))
     with right:
         st.subheader("The account at a glance")
         snapshot = packet["account_snapshot"]
@@ -276,8 +312,8 @@ if "console_role" not in st.session_state:
         )
     # A visitor without a password still sees what a person receives: one task, read-only.
     example = ui.rows(
-        "SELECT * FROM ctas ORDER BY CASE WHEN status <> 'resolved' THEN 0 ELSE 1 END, "
-        "created_on DESC LIMIT 1"
+        f"SELECT * FROM ctas WHERE queue <> '{SALES_QUEUE}' "
+        "ORDER BY CASE WHEN status <> 'resolved' THEN 0 ELSE 1 END, created_on DESC LIMIT 1"
     )
     if len(example):
         st.subheader("What a person receives: an example")
@@ -348,7 +384,10 @@ if role == "Admin" and os.environ.get("DSO_HOSTED"):
             st.session_state.console_message = "Demo data: " + seed(ui.data_dir(), reset=True)
             ui.refresh()
 
-tasks = ui.rows("SELECT * FROM ctas WHERE status <> 'resolved' ORDER BY sla_due_on, created_on")
+tasks = ui.rows(
+    f"SELECT * FROM ctas WHERE status <> 'resolved' AND queue <> '{SALES_QUEUE}' "
+    "ORDER BY sla_due_on, created_on"
+)
 if len(tasks) and queues:
     tasks = tasks[tasks["queue"].isin(queues)]
 today = ui.today()
@@ -369,28 +408,45 @@ if tasks.empty:
     st.stop()
 
 order = {"urgent": 0, "high": 1, "normal": 2, "low": 3}
-tasks = tasks.assign(rank=tasks["priority"].map(order), overdue=tasks["sla_due_on"] < today)
+packets = [json.loads(packet) for packet in tasks["packet"]]
+real_today = ui.real_now().date().isoformat()
+# A task made on the Live demo carries the real time (US Eastern) and a reply date counted
+# from today. Every other task is in the fictional world's own calendar.
+created = [
+    p.get("real_created_at") or day for p, day in zip(packets, tasks["created_on"], strict=True)
+]
+due = [p.get("real_due_on") or day for p, day in zip(packets, tasks["sla_due_on"], strict=True)]
+overdue = [
+    d < (real_today if p.get("real_due_on") else today) for p, d in zip(packets, due, strict=True)
+]
+tasks = tasks.assign(
+    rank=tasks["priority"].map(order),
+    customer=[p.get("account_name") for p in packets],
+    created=created,
+    due=due,
+    overdue=overdue,
+)
 # Newest first, so a task just made on the Live demo is at the top of the list.
 tasks = tasks.sort_values("cta_id", ascending=False)
 st.caption(
     f"{len(tasks)} open tasks, the newest first (a task from the Live demo is at the top). "
-    f"{int(tasks['overdue'].sum())} of them are past the date promised for a reply. "
-    f"Today is {today}. In real life the Customer Success teams' tasks are CTAs in Gainsight, "
-    "which this console plays, and the Sales queue is the Sales team's queue in "
-    "Salesforce."
+    f"{int(tasks['overdue'].sum())} of them are past the date promised for a reply. This "
+    "console plays Gainsight: these are the Customer Success teams' CTAs. A task for the "
+    "Sales team goes to Salesforce, so it is not here. A task made on the Live demo shows "
+    "the real time, in US Eastern time. The others belong to the fictional customers, whose "
+    f"history runs on its own calendar, up to {today}."
 )
 st.dataframe(
     tasks[
         [
             "cta_id",
+            "customer",
             "priority",
             "queue",
-            "reason_code",
             "title",
-            "account_id",
             "source",
-            "created_on",
-            "sla_due_on",
+            "created",
+            "due",
             "overdue",
         ]
     ],
