@@ -21,12 +21,14 @@ STORY = [
 
 
 def stalled_customers() -> pd.DataFrame:
-    """The customers the page lists: those whose "setup stalled" signal fires today first."""
+    """The customers the page lists: those whose "setup stalled" signal fires today first.
+    Only the pilot's cohort: uncovered customers in their first 90 days, as the deck says."""
     return ui.query(
         """
         SELECT account_id, account_name, edition, prerequisite_closure_pct
         FROM gold.account_current
         WHERE coverage_tier = 'uncovered' AND prerequisite_closure_pct < 1 AND contacts_total > 0
+          AND account_age_days <= 90
         ORDER BY CASE WHEN signals_firing LIKE '%activation_stalled%' THEN 0 ELSE 1 END, account_id
         LIMIT 25
         """
