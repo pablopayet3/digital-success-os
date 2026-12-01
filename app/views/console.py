@@ -300,6 +300,11 @@ def show_approvals(queues: list[str] | None, role: str, today: str) -> None:
 # no second sign-in: "Open this task in the Human console" lands straight on the task.
 if st.session_state.get("presenter") and "console_role" not in st.session_state:
     st.session_state.console_role = "Admin"
+# Everyone else opens as the Customer Success team, with no sign-in (the owner's decision of
+# 30 November 2026: a sign-in slows the demo down). Admin can reset the shared demo and reach
+# the real CRM, so it still needs its password, behind "Sign in as Admin".
+if "console_role" not in st.session_state and not st.session_state.get("console_sign_in"):
+    st.session_state.console_role = "CSM"
 
 if "console_role" not in st.session_state:
     st.write("Sign in to work on a queue. Each role sees only the queues it owns.")
@@ -310,6 +315,7 @@ if "console_role" not in st.session_state:
             expected = password_for(role)
             if expected and hmac.compare_digest(password, expected):
                 st.session_state.console_role = role
+                st.session_state.pop("console_sign_in", None)
                 st.rerun()
             st.error("The password is wrong, or this role has no password set.")
     if password_for("CSM") == "demo":
@@ -355,8 +361,9 @@ top_left.write(
     f"Signed in as **{role}**. "
     + (f"Queues: {', '.join(team_names)}." if team_names else "You see every team's queue.")
 )
-if top_right.button("Sign out"):
+if role != "Admin" and top_right.button("Sign in as Admin"):
     del st.session_state.console_role
+    st.session_state.console_sign_in = True
     st.rerun()
 
 sync_from_crm()
@@ -417,7 +424,7 @@ else:
         st.warning(f"Capacity alert ({latest['alert_date']}): {latest['message']}")
     show_approvals(queues, role, today)
 
-st.subheader("Tasks in your queues")
+st.subheader("Your open tasks")
 if tasks.empty:
     st.success("Nothing is waiting in your queues.")
     st.caption(

@@ -336,9 +336,9 @@ def show_handoff(conversation, tasks: list[dict]) -> None:
 
 
 def start_over() -> None:
-    """Forget the story so far: both parts, their tasks, and what was sent to the CRM."""
+    """Forget the story so far: its tasks, and what was sent to the CRM."""
     st.session_state.demo_messages = []
-    for key in ("demo_tasks", "demo_crm", "demo_messages_2", "demo_tasks_2"):
+    for key in ("demo_tasks", "demo_crm"):
         st.session_state.pop(key, None)
 
 
@@ -473,15 +473,13 @@ with tab_chat:
     with st.form("story"):
         # Messages are kept short: on the public demo each one may be sent to a paid model.
         first = st.text_input("The customer replies", STORY[0], max_chars=MAX_MESSAGE)
-        second = st.text_input("Then asks a first question", STORY[1], max_chars=MAX_MESSAGE)
-        third = st.text_input("Then asks a second question", STORY[2], max_chars=MAX_MESSAGE)
+        second = st.text_input("Then asks for two things", STORY[1], max_chars=MAX_MESSAGE)
         run, _, over = st.columns([1, 4, 1])
         if run.form_submit_button("Run the story"):
             start_over()
             st.session_state.demo_messages = [first, second]
         if over.form_submit_button("Start over"):
             start_over()
-    st.session_state.demo_part_two = third
 
     if "offline" in get_llm().mode:
         st.caption(
@@ -519,31 +517,6 @@ with tab_chat:
                 st.session_state.demo_crm = send_to_crm(sales[0]["id"]) if sales else None
             show_handoff(conversation, st.session_state.demo_tasks)
             show_team_replies(st.session_state.demo_tasks)
-
-    # Part 2: later, the same customer writes again, with a question only Sales answers.
-    if st.session_state.get("demo_tasks") and not st.session_state.get("demo_messages_2"):
-        st.markdown("**Step 4. Later, the customer writes again.**")
-        if st.button(f'Run part 2: "{st.session_state.demo_part_two}"'):
-            st.session_state.demo_messages_2 = [st.session_state.demo_part_two]
-            st.rerun()
-    if st.session_state.get("demo_messages_2"):
-        st.markdown("**Step 4. Later, the customer writes again.**")
-        account = records(
-            ui.query(f"SELECT * FROM gold.account_current WHERE account_id = '{account_id}'")
-        )[0]
-        with st.spinner("The agent is reading the message..."):
-            later = converse(account, scripted(st.session_state.demo_messages_2))
-        for turn in later.transcript:
-            with st.chat_message("user" if turn["role"] == "customer" else "assistant"):
-                st.write(turn["text"])
-        if later.outcome == "escalated":
-            needs = [later.escalation, *later.more_escalations]
-            if "demo_tasks_2" not in st.session_state:
-                with st.spinner("Creating a task for each team, with the full context..."):
-                    st.session_state.demo_tasks_2 = create_tasks(account, later, needs)
-                sales = [task for task in st.session_state.demo_tasks_2 if task["queue"] == "sales"]
-                st.session_state.demo_crm = send_to_crm(sales[0]["id"]) if sales else None
-            show_handoff(later, st.session_state.demo_tasks_2)
 
 if tab_day is not None:
     with tab_day:

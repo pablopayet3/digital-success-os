@@ -97,9 +97,9 @@ def test_a_diagram_the_translator_does_not_know_is_refused_not_guessed():
 
 
 def test_the_scripted_story_ends_in_one_task_for_sales_and_one_for_customer_success(app_data, ops):
-    """Part 1: a setup question is answered, then a request for a person becomes a task for
-    the Customer Success team. A person's reply from the console appears in the conversation.
-    Part 2: a price question becomes a task for Sales. One owner each, each with a draft."""
+    """One conversation: a setup question is answered, then one message asks for help with
+    single sign-on and for a price. Each need becomes a task for the team that owns it, each
+    with a draft. A person's reply from the console then appears in the conversation."""
     import json
 
     from app.thread import REPLY_MARK
@@ -111,24 +111,7 @@ def test_the_scripted_story_ends_in_one_task_for_sales_and_one_for_customer_succ
     try:
         next(button for button in app.button if button.label == "Run the story").click().run()
         assert not app.exception, [error.value for error in app.exception]
-        first = [row for row in ops.rows("SELECT * FROM ctas") if row["cta_id"] not in before]
-        assert [task["queue"] for task in first] == ["pooled_csm"]
         assert "Waiting for the reply" in " ".join(c.value for c in app.caption)
-
-        # A person answers from the Human console: the reply shows in the conversation.
-        ops.execute(
-            "UPDATE ctas SET status = 'resolved', outcome_notes = :notes WHERE cta_id = :id",
-            notes=f"{REPLY_MARK}\nHappy to help with single sign-on.",
-            id=first[0]["cta_id"],
-        )
-        app.run()
-        thread = " ".join(block.value for m in app.chat_message for block in m.markdown)
-        assert "Happy to help with single sign-on." in thread
-
-        # Part 2: later, the price question goes to Sales.
-        part_two = next(button for button in app.button if button.label.startswith("Run part 2"))
-        part_two.click().run()
-        assert not app.exception, [error.value for error in app.exception]
         handoff = " ".join(warning.value for warning in app.warning)
         assert "Sales team" in handoff and "Scaled CS team" in handoff
         assert "a rule in code" in handoff  # code stopped it, before the model was asked
@@ -150,6 +133,18 @@ def test_the_scripted_story_ends_in_one_task_for_sales_and_one_for_customer_succ
             message.markdown[0].value for message in app.chat_message if message.markdown
         )
         assert "within three days" in said and "within two days" in said
+
+        # A person answers from the Human console: the reply shows in the conversation.
+        success = next(task for task in new if task["queue"] == "pooled_csm")
+        ops.execute(
+            "UPDATE ctas SET status = 'resolved', outcome_notes = :notes WHERE cta_id = :id",
+            notes=f"{REPLY_MARK}\nHappy to help with single sign-on.",
+            id=success["cta_id"],
+        )
+        app.run()
+        assert not app.exception, [error.value for error in app.exception]
+        thread = " ".join(block.value for m in app.chat_message for block in m.markdown)
+        assert "Happy to help with single sign-on." in thread
     finally:
         # The page writes real rows. Take them out again: other tests share this store.
         ops.execute("DELETE FROM conversations WHERE scenario = 'live_demo'")
@@ -375,7 +370,10 @@ def test_every_choice_of_a_filter_has_a_meaning_to_hover_over(app_data):
     checked = 0
     for page in PAGES:
         view = str(ROOT / "app" / "views" / f"{page}.py")
-        app = AppTest.from_file(view, default_timeout=120).run()
+        app = AppTest.from_file(view, default_timeout=120)
+        if page == "console":  # the role list is on the sign-in, behind "Sign in as Admin"
+            app.session_state["console_sign_in"] = True
+        app.run()
         for one in [*app.multiselect, *app.selectbox]:
             if one.label not in meanings:
                 continue  # a list of accounts, tasks or documents, not a list of terms
@@ -487,13 +485,19 @@ def test_every_task_of_a_customer_shows_the_same_whole_conversation(ops):
         ops.update("ctas", {"cta_id": task["cta_id"]}, **before)
 
 
-def test_the_hosted_console_opens_before_the_sign_in(app_data, monkeypatch):
-    """A visitor (and the presenter before signing in) sees the sign-in and one example task."""
+def test_the_hosted_console_opens_without_a_sign_in(app_data, monkeypatch):
+    """A visitor works the Customer Success queue at once; Admin still needs its password."""
     monkeypatch.setenv("DSO_HOSTED", "1")
     monkeypatch.setenv("CONSOLE_PASSWORD_ADMIN", "a-test-password")
     app = AppTest.from_file(str(ROOT / "app" / "views" / "console.py"), default_timeout=120).run()
     assert not app.exception, [error.value for error in app.exception]
+    assert app.session_state["console_role"] == "CSM"
+    assert not any(b.label == "Sign in" for b in app.button)
+    # "Sign in as Admin" shows the sign-in, with one example task, read-only.
+    next(b for b in app.button if b.label == "Sign in as Admin").click().run()
+    assert not app.exception, [error.value for error in app.exception]
     assert any(b.label == "Sign in" for b in app.button)
+    assert "console_role" not in app.session_state
 
 
 def test_the_presenter_lands_on_the_task_without_a_second_sign_in(app_data, ops, monkeypatch):

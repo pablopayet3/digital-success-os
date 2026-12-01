@@ -193,12 +193,11 @@ def warm_transfer(escalations: list[Escalation], queues: dict, quote: str = "") 
     """The agent's last message when people take over: who, about what, by when, and that
     the customer will not have to repeat themselves. Written by a rule, the same every time."""
     promises = " ".join(_promise(escalation, queues, quote) for escalation in escalations)
-    if len(escalations) == 1:
-        opening = "Thank you for your message. I have passed your request to the right team."
-        everyone = "They will have"
-    else:
-        opening = "Thank you for your message. I have passed your requests to the right teams."
-        everyone = "Each team will have"
+    single = len(escalations) == 1
+    opening = "Thank you for your message. I have passed your " + (
+        "request to the right team." if single else "requests to the right teams."
+    )
+    everyone = "They will have" if single else "Each team will have"
     return (
         f"{opening} {promises} {everyone} this full conversation, so you will not need to "
         "repeat any details."

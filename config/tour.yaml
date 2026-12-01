@@ -572,9 +572,9 @@ stops:
     what: >
       Select "Run the story". First, the customer asks how to invite their team, and the AI
       agent answers from the help center, using that customer's own data. Then the customer
-      asks for help with single sign-on. A rule written in code passes that request to the
-      Customer Success team, and their reply appears here. Part 2 is a price question for
-      Sales.
+      asks for help with single sign-on, and for the price of more seats. A rule written in
+      code passes each request to the team that owns it, and the Customer Success team's
+      reply appears here.
     who: >
       The Customer Success team answers from the Human console, and the Sales team receives
       the price question in Salesforce. Neither request reaches the AI model.
@@ -662,8 +662,8 @@ stops:
     target: Human console
     title: The person who receives the handoff
     what: >
-      This is the screen of the person who picks up a task. Each role signs in and sees
-      only its own queue of tasks. Each task explains why it was created, quotes the
+      This is the screen of the person who picks up a task. It opens on the Customer
+      Success team's own tasks. Each task explains why it was created, quotes the
       customer's own words, lists what has already been tried, and recommends a next step.
     who: >
       At a real company, this screen is Gainsight, where the Scaled CS team works its CTAs.
@@ -674,12 +674,12 @@ stops:
       next.
 
   - page: console
-    target: "What a person receives: an example"
+    target: Your open tasks
     title: What a person receives
     what: >
-      This is one task, shown read-only. It carries the handoff packet: why the task was
-      created, the customer's own words, what has already been tried, a summary of the
-      account, and a recommended next step.
+      These are the team's open tasks, the newest first. Opening one shows the handoff
+      packet: why the task was created, the customer's own words, what has already been
+      tried, a summary of the account, and a recommended next step.
     who: >
       A success manager reads it and can act at once, without opening three other systems
       to find the background.
@@ -688,7 +688,7 @@ stops:
       seats in use, so a reply can be written in a minute.
 
   - page: console
-    target: "A draft waiting for approval: an example"
+    target: Drafts waiting for approval
     title: Nothing risky is sent without a person
     what: >
       Some messages carry more risk than a setup guide. A request to act as a reference is
