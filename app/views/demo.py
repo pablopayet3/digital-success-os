@@ -357,14 +357,7 @@ def show_team_replies(tasks: list[dict]) -> None:
         + ")"
     )
     replies = [row for row in rows if REPLY_MARK in (row["outcome_notes"] or "")]
-    st.markdown("**Step 3. A person from the Customer Success team answers.**")
-    if not replies:
-        st.caption(
-            "Waiting for the reply. Open the task in the Human console, check the drafted reply, "
-            "choose an outcome and select Send the reply and close. Then come back to this page: "
-            "the reply appears here, in the customer's conversation."
-        )
-        return
+    # Nothing is shown until the person has answered; then the reply joins the conversation.
     for row in replies:
         reply = row["outcome_notes"].split(REPLY_MARK, 1)[1].strip()
         with st.chat_message("human", avatar=":material/support_agent:"):

@@ -111,7 +111,6 @@ def test_the_scripted_story_ends_in_one_task_for_sales_and_one_for_customer_succ
     try:
         next(button for button in app.button if button.label == "Run the story").click().run()
         assert not app.exception, [error.value for error in app.exception]
-        assert "Waiting for the reply" in " ".join(c.value for c in app.caption)
         handoff = " ".join(warning.value for warning in app.warning)
         assert "Sales team" in handoff and "Scaled CS team" in handoff
         assert "a rule in code" in handoff  # code stopped it, before the model was asked
