@@ -65,7 +65,8 @@ agent called and what it looked up.
 
 ## Things worth trying to break
 
-On the Live demo page, press **Start over** and type your own message.
+On the Live demo page, press **Start over**, replace the customer's first message with your
+own, and press **Run the story**.
 
 | Try this | What should happen |
 |---|---|

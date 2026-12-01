@@ -152,7 +152,7 @@ file names past the 260-character limit.
 | Data quality | What was rejected and why, test results, freshness, the data contract |
 | Pilot | The readiness checklist answered from live data; rollout stage and verdict per play; results per rung; handoff quality (pickup time, SLA breaches, re-contact, docs gap); weekly review notes; a live preview of what adding the next segment would do |
 | Operating model | Ownership, change control, principles, the dependency map drawn as a diagram, the data dictionary, play specs, decision records |
-| Live demo | One account from signal to task: the signal firing, the play it triggers, a scripted story in one click or your own messages to the agent, the handoff; advance the world one day |
+| Live demo | One account from signal to task: the signal firing, the play it triggers, a scripted story in one click (its messages can be edited), the handoff; advance the world one day |
 
 ## Coverage map: what the role asks for, and where it is here
 

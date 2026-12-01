@@ -296,6 +296,11 @@ def show_approvals(queues: list[str] | None, role: str, today: str) -> None:
                 ui.refresh()
 
 
+# The presenter signed in on the Live demo page with the admin password, so the console needs
+# no second sign-in: "Open this task in the Human console" lands straight on the task.
+if st.session_state.get("presenter") and "console_role" not in st.session_state:
+    st.session_state.console_role = "Admin"
+
 if "console_role" not in st.session_state:
     st.write("Sign in to work on a queue. Each role sees only the queues it owns.")
     with st.form("login"):
@@ -393,12 +398,24 @@ tasks = ui.rows(
 if len(tasks) and queues:
     tasks = tasks[tasks["queue"].isin(queues)]
 today = ui.today()
-alerts = ui.rows("SELECT * FROM queue_alerts ORDER BY alert_date DESC LIMIT 3")
-if len(alerts) and (queues is None or alerts["queue"].isin(queues).any()):
-    latest = alerts.iloc[0]
-    st.warning(f"Capacity alert ({latest['alert_date']}): {latest['message']}")
-
-show_approvals(queues, role, today)
+# A task opened from the Live demo is shown on its own, at the top, so the presenter lands on
+# it directly. "Show every task" goes back to the full console.
+focus = st.session_state.get("focus_task")
+if focus and (focus not in set(tasks["cta_id"]) or st.session_state.get("open_task") != focus):
+    st.session_state.pop("focus_task", None)
+    focus = None
+if focus:
+    note, button = st.columns([5, 1])
+    note.caption("This is the task you opened from the Live demo.")
+    if button.button("Show every task"):
+        st.session_state.pop("focus_task", None)
+        st.rerun()
+else:
+    alerts = ui.rows("SELECT * FROM queue_alerts ORDER BY alert_date DESC LIMIT 3")
+    if len(alerts) and (queues is None or alerts["queue"].isin(queues).any()):
+        latest = alerts.iloc[0]
+        st.warning(f"Capacity alert ({latest['alert_date']}): {latest['message']}")
+    show_approvals(queues, role, today)
 
 st.subheader("Tasks in your queues")
 if tasks.empty:
@@ -430,14 +447,17 @@ tasks = tasks.assign(
 )
 # Newest first, so a task just made on the Live demo is at the top of the list.
 tasks = tasks.sort_values("cta_id", ascending=False)
-st.caption(
-    f"{len(tasks)} open tasks, the newest first (a task from the Live demo is at the top). "
-    f"{int(tasks['overdue'].sum())} of them are past the date promised for a reply. This "
-    "console plays Gainsight: these are the Customer Success teams' CTAs. A task for the "
-    "Sales team goes to Salesforce, so it is not here. A task made on the Live demo shows "
-    "the real time, in US Eastern time. The others belong to the fictional customers, whose "
-    f"history runs on its own calendar, up to {today}."
-)
+if focus:
+    tasks = tasks[tasks["cta_id"] == focus]
+else:
+    st.caption(
+        f"{len(tasks)} open tasks, the newest first (a task from the Live demo is at the top). "
+        f"{int(tasks['overdue'].sum())} of them are past the date promised for a reply. This "
+        "console plays Gainsight: these are the Customer Success teams' CTAs. A task for the "
+        "Sales team goes to Salesforce, so it is not here. A task made on the Live demo shows "
+        "the real time, in US Eastern time. The others belong to the fictional customers, whose "
+        f"history runs on its own calendar, up to {today}."
+    )
 st.dataframe(
     tasks[
         [
@@ -453,7 +473,7 @@ st.dataframe(
         ]
     ],
     hide_index=True,
-    height=240,
+    height=80 if focus else 240,
     width="stretch",
 )
 

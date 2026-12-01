@@ -221,7 +221,7 @@ def test_a_person_takes_over_before_the_agent_speaks(account, message, reason):
     assert agent_calls_since(mark) == 0
     # The agent wrote nothing; its only message is the warm handoff, written by a rule.
     (said,) = [turn for turn in conversation.transcript if turn["role"] == "agent"]
-    assert said["kind"] == "handoff" and "won't need to repeat anything" in said["text"]
+    assert said["kind"] == "handoff" and "will not need to repeat any details" in said["text"]
 
 
 def test_a_message_with_two_needs_gets_one_owner_for_each_and_the_customer_is_told(account):
@@ -235,9 +235,9 @@ def test_a_message_with_two_needs_gets_one_owner_for_each_and_the_customer_is_to
     teams = [conversation.escalation, *conversation.more_escalations]
     assert sorted(team.queue for team in teams) == ["pooled_csm", "sales"]  # one task each
     warm = conversation.transcript[-1]
-    assert warm["kind"] == "handoff" and warm["text"].startswith("Those go to two people")
+    assert warm["kind"] == "handoff" and "passed your requests to the right teams" in warm["text"]
     assert "Sales team will email you about pricing within three days" in warm["text"]
-    assert "within two days to set up single sign-on with you" in warm["text"]
+    assert "within two days to help you set up single sign-on" in warm["text"]
     # Each person gets a draft to check and send. The Sales draft never quotes a price.
     contact = {"full_name": "Sydney Moreau"}
     sales, success = sorted(teams, key=lambda team: team.queue != "sales")

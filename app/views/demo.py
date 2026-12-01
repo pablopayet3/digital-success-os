@@ -331,6 +331,7 @@ def show_handoff(conversation, tasks: list[dict]) -> None:
                 # The Customer Success task lives in the console, which plays Gainsight.
                 if st.button("Open this task in the Human console", key=f"open_{task['id']}"):
                     st.session_state.open_task = task["id"]  # same tab: a console sign-in is kept
+                    st.session_state.focus_task = task["id"]  # the console opens on this task
                     st.switch_page("views/console.py")
 
 
@@ -370,21 +371,6 @@ def show_team_replies(tasks: list[dict]) -> None:
         with st.chat_message("human", avatar=":material/support_agent:"):
             st.markdown(f"**{team} (a person), from the Human console**")
             st.write(reply)
-
-
-def show_agent_details(conversation) -> None:
-    """What the agent did behind its answers: the tools, the searches, the model calls."""
-    with st.expander("What the agent did behind the answer"):
-        st.write("Tool calls")
-        st.json(conversation.tool_calls)
-        st.write("Help center searches, with each score and whether an article covers the question")
-        st.json(conversation.searches)
-        models = sorted({c["model"] for c in conversation.llm_log if c["role"] == "agent"})
-        st.caption(
-            f"Prompt {conversation.prompt_version}. Model calls: {len(conversation.llm_log)}. "
-            f"Agent replies written by: "
-            f"{', '.join(models) or 'no agent model (a hard rule stopped it first)'}."
-        )
 
 
 def show_crm_result(crm: dict) -> None:
@@ -487,12 +473,6 @@ with tab_chat:
 
     st.markdown("**Step 2. The customer replies to that message.**")
     with st.form("story"):
-        st.write(
-            "**The scripted story, in two parts.** Part 1: a setup question the agent answers, "
-            "then a request for help that goes to the Customer Success team. A person answers "
-            "it from the Human console, and the reply appears here. Part 2: a price question, "
-            "which goes to Sales. Run it as written, or edit the messages first."
-        )
         # Messages are kept short: on the public demo each one may be sent to a paid model.
         first = st.text_input("The customer replies", STORY[0], max_chars=MAX_MESSAGE)
         second = st.text_input("Then asks", STORY[1], max_chars=MAX_MESSAGE)
@@ -505,24 +485,21 @@ with tab_chat:
             start_over()
     st.session_state.demo_part_two = third
 
-    st.caption(
-        "Or type your own message. For example: Where do I set up single sign-on? How much "
-        "are 10 more seats? Can I talk to someone? Does Relay do timesheets?"
-    )
     if "offline" in get_llm().mode:
         st.caption(
             "Answers are replayed from stored responses of the real model. The scripted story "
-            "is stored for the first five customers in the list, and the example questions "
-            "above are stored for the first customer. A price question or a request for a "
-            "person never reaches the model, so those work for every customer. For any other "
-            "message, the agent says that it is unavailable and passes the customer to a "
+            "is stored for the first five customers in the list. A price question or a request "
+            "for a person never reaches the model, so those work for every customer. For any "
+            "other message, the agent says that it is unavailable and passes the customer to a "
             "person, which is the safe way to fail. To have the model answer anything you type, "
             "start the app with `uv run python run.py app --live`."
         )
     finished = "demo_tasks" in st.session_state
-    message = st.chat_input("Your message to the agent", disabled=finished, max_chars=MAX_MESSAGE)
-    if message:
-        st.session_state.demo_messages.append(message)
+
+    # A clear heading, so the audience knows the chat below is the customer talking to the agent.
+    st.subheader("The conversation between the customer and the AI agent")
+    if not st.session_state.demo_messages:
+        st.caption("Select \"Run the story\" to start it.")
 
     if st.session_state.demo_messages:
         account = records(
@@ -544,7 +521,6 @@ with tab_chat:
                 st.session_state.demo_crm = send_to_crm(sales[0]["id"]) if sales else None
             show_handoff(conversation, st.session_state.demo_tasks)
             show_team_replies(st.session_state.demo_tasks)
-        show_agent_details(conversation)
 
     # Part 2: later, the same customer writes again, with a question only Sales answers.
     if st.session_state.get("demo_tasks") and not st.session_state.get("demo_messages_2"):
@@ -570,7 +546,6 @@ with tab_chat:
                 sales = [task for task in st.session_state.demo_tasks_2 if task["queue"] == "sales"]
                 st.session_state.demo_crm = send_to_crm(sales[0]["id"]) if sales else None
             show_handoff(later, st.session_state.demo_tasks_2)
-        show_agent_details(later)
 
 if tab_day is not None:
     with tab_day:

@@ -494,3 +494,22 @@ def test_the_hosted_console_opens_before_the_sign_in(app_data, monkeypatch):
     app = AppTest.from_file(str(ROOT / "app" / "views" / "console.py"), default_timeout=120).run()
     assert not app.exception, [error.value for error in app.exception]
     assert any(b.label == "Sign in" for b in app.button)
+
+
+def test_the_presenter_lands_on_the_task_without_a_second_sign_in(app_data, ops, monkeypatch):
+    """Signed in as the presenter on the Live demo page, the console opens on the chosen task."""
+    monkeypatch.setenv("DSO_HOSTED", "1")
+    monkeypatch.setenv("CONSOLE_PASSWORD_ADMIN", "a-test-password")
+    task = ops.one(
+        "SELECT cta_id FROM ctas WHERE status <> 'resolved' AND queue <> 'sales' LIMIT 1"
+    )["cta_id"]
+    app = AppTest.from_file(str(ROOT / "app" / "views" / "console.py"), default_timeout=120)
+    app.session_state["presenter"] = True
+    app.session_state["open_task"] = task
+    app.session_state["focus_task"] = task
+    app.run()
+    assert not app.exception, [error.value for error in app.exception]
+    assert not any(b.label == "Sign in" for b in app.button)
+    assert app.session_state["console_role"] == "Admin"
+    assert any(b.label == "Show every task" for b in app.button)
+    assert app.selectbox(key="open_task").value == task

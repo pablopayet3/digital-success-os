@@ -180,14 +180,12 @@ def _promise(escalation: Escalation, queues: dict, quote: str) -> str:
     """One sentence per team: who will contact the customer, about what, and by when."""
     within = _within(queues[escalation.queue])
     if escalation.queue == "sales":
-        return f"Someone from our Sales team will email you about pricing within {within}."
+        return f"A member of our Sales team will email you about pricing within {within}."
     if escalation.queue == "pooled_csm":
-        topic = (
-            "to set up single sign-on with you" if SINGLE_SIGN_ON.search(quote) else "to help you"
-        )
-        return f"Someone from our Customer Success team will contact you within {within} {topic}."
+        topic = "to help you set up single sign-on" if SINGLE_SIGN_ON.search(quote) else "to help"
+        return f"A member of our Customer Success team will contact you within {within} {topic}."
     if escalation.queue == "support":
-        return f"Our Support team will look into it and reply within {within}."
+        return f"Our Support team will investigate and reply within {within}."
     return f"Our {queues[escalation.queue]['name']} will reply within {within}."
 
 
@@ -196,11 +194,12 @@ def warm_transfer(escalations: list[Escalation], queues: dict, quote: str = "") 
     the customer will not have to repeat themselves. Written by a rule, the same every time."""
     promises = " ".join(_promise(escalation, queues, quote) for escalation in escalations)
     if len(escalations) == 1:
-        opening, everyone = "I've passed this to a person who can help.", "They can"
+        opening = "Thank you for your message. I have passed your request to the right team."
+        everyone = "They will have"
     else:
-        opening = f"Those go to {NUMBERS.get(len(escalations), 'several')} people who can help."
-        everyone = "Both can" if len(escalations) == 2 else "They can all"
+        opening = "Thank you for your message. I have passed your requests to the right teams."
+        everyone = "Each team will have"
     return (
-        f"{opening} {promises} {everyone} see this conversation, so you won't need to repeat "
-        "anything."
+        f"{opening} {promises} {everyone} this full conversation, so you will not need to "
+        "repeat any details."
     )

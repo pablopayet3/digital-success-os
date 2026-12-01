@@ -567,7 +567,7 @@ stops:
       that starts the onboarding play.
 
   - page: demo
-    target: The scripted story, in two parts.
+    target: The conversation between the customer and the AI agent
     title: Run the story
     what: >
       Select "Run the story". First, the customer asks how to invite their team, and the AI
@@ -581,18 +581,6 @@ stops:
     example: >
       The question "How much would 10 more seats cost?" becomes a task for the Sales team,
       with a summary of the conversation attached.
-
-  - page: demo
-    target: Or type your own
-    title: Try your own message
-    what: >
-      You can type any message. The agent answers a question about setting up the product.
-      It passes a request for a refund, a price or a person to a person straight away.
-    who: >
-      The person who leads this program writes the handoff rules in code. That way, nobody
-      can talk the agent out of following them.
-    example: >
-      Type "I want a refund". The agent does not answer it, and a person receives a task.
 
   # --- Agents -----------------------------------------------------------------------------
   - page: agent
