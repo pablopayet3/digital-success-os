@@ -366,10 +366,8 @@ def show_team_replies(tasks: list[dict]) -> None:
         )
         return
     for row in replies:
-        team = QUEUE_NAMES.get(row["queue"], row["queue"])
         reply = row["outcome_notes"].split(REPLY_MARK, 1)[1].strip()
         with st.chat_message("human", avatar=":material/support_agent:"):
-            st.markdown(f"**{team} (a person), from the Human console**")
             st.write(reply)
 
 
@@ -475,8 +473,8 @@ with tab_chat:
     with st.form("story"):
         # Messages are kept short: on the public demo each one may be sent to a paid model.
         first = st.text_input("The customer replies", STORY[0], max_chars=MAX_MESSAGE)
-        second = st.text_input("Then asks", STORY[1], max_chars=MAX_MESSAGE)
-        third = st.text_input("Part 2, later, the customer writes", STORY[2], max_chars=MAX_MESSAGE)
+        second = st.text_input("Then asks a first question", STORY[1], max_chars=MAX_MESSAGE)
+        third = st.text_input("Then asks a second question", STORY[2], max_chars=MAX_MESSAGE)
         run, _, over = st.columns([1, 4, 1])
         if run.form_submit_button("Run the story"):
             start_over()
